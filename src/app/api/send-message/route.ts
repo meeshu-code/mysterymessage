@@ -2,7 +2,7 @@ import dbConnect from "@/lib/dbConnect";
 import UserModel from "@/model/User";
 import { User } from "next-auth";
 import { Message } from "@/model/User";
-import { success } from "zod";
+
 
 export async function POST(request : Request) {
     await dbConnect()

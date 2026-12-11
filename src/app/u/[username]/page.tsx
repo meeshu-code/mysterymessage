@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { Suspense, useState } from "react";
 import axios, { AxiosError } from "axios";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Controller, useForm } from "react-hook-form";
@@ -13,40 +13,36 @@ import { Textarea } from "@/components/ui/textarea";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { toast } from "sonner";
 import * as z from "zod";
-import { ApiResponse } from "@/types/apiResponse"; 
+import { ApiResponse } from "@/types/apiResponse";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { messageSchema } from "@/schemas/messageSchema";
 
 const specialChar = "||";
 
-// Helper function: String ko '||' se tod kar array banata hai
 const parseStringMessages = (messageString: string): string[] => {
     return messageString.split(specialChar).filter((msg) => msg.trim() !== "");
 };
 
-// Hardcoded Initial Messages
 const initialMessageString =
     "What's your favorite movie?||Do you have any pets?||What's your dream job?";
 
-export default function SendMessagePage() {
+function SendMessageContent() {
     const params = useParams<{ username: string }>();
     const username = params.username;
 
     const [isLoading, setIsLoading] = useState(false);
 
-    // 1. Vercel AI SDK useCompletion for Streaming Response
     const {
         complete,
         completion,
         isLoading: isSuggestLoading,
         error,
     } = useCompletion({
-        api: "/api/suggest-message",
+        api: "/api/suggest-messages",
         initialCompletion: initialMessageString,
     });
 
-    // 2. React Hook Form + Zod Validation
     const form = useForm<z.infer<typeof messageSchema>>({
         resolver: zodResolver(messageSchema),
         defaultValues: {
@@ -56,16 +52,14 @@ export default function SendMessagePage() {
 
     const messageContent = form.watch("content");
 
-    // Suggested message par click karne se textarea auto-fill hoga
     const handleMessageClick = (message: string) => {
         form.setValue("content", message);
     };
 
-    // 3. First API Hit: Send Message (/api/send-messages)
     const onSubmit = async (data: z.infer<typeof messageSchema>) => {
         setIsLoading(true);
         try {
-            const response = await axios.post<ApiResponse>("/api/send-messages", {
+            const response = await axios.post<ApiResponse>("/api/send-message", {
                 ...data,
                 username,
             });
@@ -74,7 +68,6 @@ export default function SendMessagePage() {
             form.reset({ content: "" });
         } catch (error) {
             const axiosError = error as AxiosError<ApiResponse>;
-            // Agar user messages accept nahi kar raha (403) to error popup show hoga
             toast.error("Cannot Send Message", {
                 description:
                     axiosError.response?.data.message ?? "Failed to send message",
@@ -84,7 +77,6 @@ export default function SendMessagePage() {
         }
     };
 
-    // 4. Second API Hit: Trigger AI Streaming (/api/suggest-message)
     const fetchSuggestedMessages = async () => {
         try {
             complete("");
@@ -100,7 +92,6 @@ export default function SendMessagePage() {
                 Public Profile Link
             </h1>
 
-            {/* Send Message Form */}
             <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
                 <Controller
                     name="content"
@@ -136,7 +127,6 @@ export default function SendMessagePage() {
                 </div>
             </form>
 
-            {/* AI Suggest Messages Section */}
             <div className="space-y-4 my-8">
                 <div className="space-y-2">
                     <Button
@@ -183,7 +173,6 @@ export default function SendMessagePage() {
 
             <Separator className="my-6" />
 
-            {/* Call to Action Footer */}
             <div className="text-center">
                 <div className="mb-4">Get Your Own Message Board</div>
                 <Link href="/sign-up" className={buttonVariants()}>
@@ -191,5 +180,19 @@ export default function SendMessagePage() {
                 </Link>
             </div>
         </div>
+    );
+}
+
+export default function SendMessagePage() {
+    return (
+        <Suspense
+            fallback={
+                <div className="flex justify-center items-center min-h-screen">
+                    <Loader2 className="h-8 w-8 animate-spin" />
+                </div>
+            }
+        >
+            <SendMessageContent />
+        </Suspense>
     );
 }

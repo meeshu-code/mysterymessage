@@ -1,10 +1,10 @@
-'use client'
+"use client";
 
-import React, { useState } from 'react';
-import axios, { AxiosError } from 'axios';
-import { X } from 'lucide-react';
-import { Message } from '@/model/User';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import React from "react";
+import axios, { AxiosError } from "axios";
+import { X } from "lucide-react";
+import { Message } from "@/model/User";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
     AlertDialog,
     AlertDialogAction,
@@ -15,10 +15,11 @@ import {
     AlertDialogHeader,
     AlertDialogTitle,
     AlertDialogTrigger,
-} from '@/components/ui/alert-dialog';
-import { Button } from './ui/button';
+} from "@/components/ui/alert-dialog";
+import { buttonVariants } from "@/components/ui/button";
 import { toast } from "sonner";
 import { ApiResponse } from "@/types/apiResponse";
+import { cn } from "@/lib/utils";
 
 type MessageCardProps = {
     message: Message;
@@ -31,28 +32,35 @@ export function MessageCard({ message, onMessageDelete }: MessageCardProps) {
             const response = await axios.delete<ApiResponse>(
                 `/api/delete-message/${message._id}`
             );
-            toast(response.data.message);
-            onMessageDelete(message._id.toString());
-
+            toast.success(response.data.message);
+            onMessageDelete(String(message._id));
         } catch (error) {
             const axiosError = error as AxiosError<ApiResponse>;
-            toast.error(
-                axiosError.response?.data.message ?? 'Failed to delete message'
-            );
+            toast.error("Error", {
+                description:
+                    axiosError.response?.data.message ?? "Failed to delete message",
+            });
         }
     };
 
     return (
         <Card className="card-bordered">
             <CardHeader>
-                <div className="flex justify-between items-center">
-                    <CardTitle>{message.content}</CardTitle>
+                <div className="flex justify-between items-start gap-4">
+                    <CardTitle className="text-lg font-semibold leading-snug">
+                        {message.content}
+                    </CardTitle>
+
                     <AlertDialog>
-                        <AlertDialogTrigger>
-                            <Button variant='destructive'>
-                                <X className="w-5 h-5" />
-                            </Button>
+                        <AlertDialogTrigger
+                            className={cn(
+                                buttonVariants({ variant: "destructive", size: "icon" }),
+                                "shrink-0"
+                            )}
+                        >
+                            <X className="w-5 h-5" />
                         </AlertDialogTrigger>
+
                         <AlertDialogContent>
                             <AlertDialogHeader>
                                 <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
@@ -62,9 +70,7 @@ export function MessageCard({ message, onMessageDelete }: MessageCardProps) {
                                 </AlertDialogDescription>
                             </AlertDialogHeader>
                             <AlertDialogFooter>
-                                <AlertDialogCancel>
-                                    Cancel
-                                </AlertDialogCancel>
+                                <AlertDialogCancel>Cancel</AlertDialogCancel>
                                 <AlertDialogAction onClick={handleDeleteConfirm}>
                                     Continue
                                 </AlertDialogAction>
@@ -72,16 +78,9 @@ export function MessageCard({ message, onMessageDelete }: MessageCardProps) {
                         </AlertDialogContent>
                     </AlertDialog>
                 </div>
-                <div className="text-sm">
-                    {new Intl.DateTimeFormat('en-US', {
-                        month: 'short',
-                        day: 'numeric',
-                        year: 'numeric',
-                    }).format(new Date(message.createdAt))}{' '}
-                    {new Intl.DateTimeFormat('en-US', {
-                        hour: 'numeric',
-                        minute: '2-digit',
-                    }).format(new Date(message.createdAt))}
+
+                <div className="text-xs text-muted-foreground mt-2">
+                    {new Date(message.createdAt).toLocaleString()}
                 </div>
             </CardHeader>
             <CardContent></CardContent>

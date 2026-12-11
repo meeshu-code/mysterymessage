@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import { MessageCard } from "@/components/MessageCard";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { Switch } from "@/components/ui/switch";
 import { Message } from "@/model/User";
@@ -16,7 +16,7 @@ import { useSession } from "next-auth/react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import Link from "next/link";
-import { buttonVariants } from "@/components/ui/button";
+import * as z from "zod";
 
 export default function UserDashboard() {
     const [messages, setMessages] = useState<Message[]>([]);
@@ -26,11 +26,14 @@ export default function UserDashboard() {
 
     const { data: session, status } = useSession();
 
-    const form = useForm({
+    const form = useForm<z.infer<typeof acceptMessageSchema>>({
         resolver: zodResolver(acceptMessageSchema),
+        defaultValues: {
+            acceptMessages: false,
+        },
     });
 
-    const { register, watch, setValue } = form;
+    const { watch, setValue } = form;
     const acceptMessages = watch("acceptMessages");
 
     const handleDeleteMessage = (messageId: string) => {
@@ -56,29 +59,26 @@ export default function UserDashboard() {
         }
     }, [setValue]);
 
-    const fetchMessages = useCallback(
-        async (refresh: boolean = false) => {
-            setIsLoading(true);
-            try {
-                const response = await axios.get<ApiResponse>("/api/get-messages");
-                setMessages(response.data.messages || []);
-                if (refresh) {
-                    toast.success("Refreshed Messages", {
-                        description: "Showing latest messages",
-                    });
-                }
-            } catch (error) {
-                const axiosError = error as AxiosError<ApiResponse>;
-                toast.error("Error", {
-                    description:
-                        axiosError.response?.data.message ?? "Failed to fetch messages",
+    const fetchMessages = useCallback(async (refresh: boolean = false) => {
+        setIsLoading(true);
+        try {
+            const response = await axios.get<ApiResponse>("/api/get-messages");
+            setMessages(response.data.messages || []);
+            if (refresh) {
+                toast.success("Refreshed Messages", {
+                    description: "Showing latest messages",
                 });
-            } finally {
-                setIsLoading(false);
             }
-        },
-        []
-    );
+        } catch (error) {
+            const axiosError = error as AxiosError<ApiResponse>;
+            toast.error("Error", {
+                description:
+                    axiosError.response?.data.message ?? "Failed to fetch messages",
+            });
+        } finally {
+            setIsLoading(false);
+        }
+    }, []);
 
     useEffect(() => {
         if (!session || !session.user) return;
@@ -91,12 +91,12 @@ export default function UserDashboard() {
         setProfileUrl(`${baseUrl}/u/${username}`);
     }, [session, fetchAcceptMessages, fetchMessages]);
 
-    const handleSwitchChange = async () => {
+    const handleSwitchChange = async (checked: boolean) => {
         try {
             const response = await axios.post<ApiResponse>("/api/accept-messages", {
-                acceptMessages: !acceptMessages,
+                acceptMessages: checked,
             });
-            setValue("acceptMessages", !acceptMessages);
+            setValue("acceptMessages", checked);
             toast.success(response.data.message);
         } catch (error) {
             const axiosError = error as AxiosError<ApiResponse>;
@@ -176,8 +176,7 @@ export default function UserDashboard() {
             <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
                 <div className="flex items-center space-x-3">
                     <Switch
-                        {...register("acceptMessages")}
-                        checked={acceptMessages}
+                        checked={Boolean(acceptMessages)}
                         onCheckedChange={handleSwitchChange}
                         disabled={isSwitchLoading}
                     />
