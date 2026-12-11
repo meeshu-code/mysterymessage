@@ -20,12 +20,19 @@ import { messageSchema } from "@/schemas/messageSchema";
 
 const specialChar = "||";
 
-const parseStringMessages = (messageString: string): string[] => {
-    return messageString.split(specialChar).filter((msg) => msg.trim() !== "");
-};
-
 const initialMessageString =
     "What's your favorite movie?||Do you have any pets?||What's your dream job?";
+
+const parseStringMessages = (messageString: string): string[] => {
+    const source = messageString.trim() ? messageString : initialMessageString;
+    const parts = source.includes(specialChar)
+        ? source.split(specialChar)
+        : source.split(/\r?\n+/);
+
+    return parts
+        .map((msg) => msg.replace(/^\s*(\d+[\.\)]\s*|[-*]\s*)/, "").trim())
+        .filter((msg) => msg.length > 0);
+};
 
 function SendMessageContent() {
     const params = useParams<{ username: string }>();
@@ -40,7 +47,7 @@ function SendMessageContent() {
         error,
     } = useCompletion({
         api: "/api/suggest-messages",
-        initialCompletion: initialMessageString,
+        streamProtocol: "text",
     });
 
     const form = useForm<z.infer<typeof messageSchema>>({
@@ -53,7 +60,7 @@ function SendMessageContent() {
     const messageContent = form.watch("content");
 
     const handleMessageClick = (message: string) => {
-        form.setValue("content", message);
+        form.setValue("content", message, { shouldValidate: true });
     };
 
     const onSubmit = async (data: z.infer<typeof messageSchema>) => {
@@ -79,12 +86,14 @@ function SendMessageContent() {
 
     const fetchSuggestedMessages = async () => {
         try {
-            complete("");
-        } catch (error) {
-            console.error("Error fetching messages:", error);
+            await complete("");
+        } catch (err) {
+            console.error("Error fetching messages:", err);
             toast.error("Failed to fetch suggested messages");
         }
     };
+
+    const suggestedMessages = parseStringMessages(completion);
 
     return (
         <div className="container mx-auto my-8 p-6 bg-white rounded max-w-4xl">
@@ -130,6 +139,7 @@ function SendMessageContent() {
             <div className="space-y-4 my-8">
                 <div className="space-y-2">
                     <Button
+                        type="button"
                         onClick={fetchSuggestedMessages}
                         className="my-4"
                         disabled={isSuggestLoading}
@@ -156,9 +166,10 @@ function SendMessageContent() {
                         {error ? (
                             <p className="text-red-500">{error.message}</p>
                         ) : (
-                            parseStringMessages(completion).map((message, index) => (
+                            suggestedMessages.map((message, index) => (
                                 <Button
-                                    key={index}
+                                    type="button"
+                                    key={`${index}-${message.slice(0, 12)}`}
                                     variant="outline"
                                     className="mb-2 text-left whitespace-normal h-auto py-3"
                                     onClick={() => handleMessageClick(message)}
