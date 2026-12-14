@@ -1,58 +1,118 @@
 import dbConnect from "@/lib/dbConnect";
-import UserModel from "@/model/User";
-import { User } from "next-auth";
-import { Message } from "@/model/User";
+import UserModel, { Message } from "@/model/User";
+import { checkRateLimit, getClientIp } from "@/lib/rateLimit";
+import { messageSchema } from "@/schemas/messageSchema";
 
+const SEND_MESSAGE_RATE_LIMIT = {
+    windowMs: 60 * 1000,
+    maxRequest: 5,
+};
 
-export async function POST(request : Request) {
-    await dbConnect()
-
-    // get the username and content from the request coming from the frontend
-    const {username, content} = await request.json()
-
+export async function POST(request: Request) {
     try {
-        // find the user based on the username
-        const user = await UserModel.findOne({username})
+        const ip = getClientIp(request);
+        const body = await request.json();
+        const { username, content } = body ?? {};
 
-        // if the user not exists then return a respoonse
-        if(!user) {
-            return Response.json({
-                success : false,
-                message : 'User Not Found'
-            }, {
-                status : 404
-            })
+        const normalizedUsername =
+            typeof username === "string" ? username.trim().toLowerCase() : "";
+
+        if (!normalizedUsername) {
+            return Response.json(
+                {
+                    success: false,
+                    message: "Username is required",
+                },
+                { status: 400 }
+            );
         }
 
-        // is the user accepting the message
-        if(!user.isAcceptingMessages) {
-            return Response.json({
-                success : false,
-                message : "User is Not Accepting the Message"
-            }, {
-                status : 400
-            })
+        const rateLimitKey = `send-message:${ip}:${normalizedUsername}`;
+        const rateStatus = checkRateLimit(rateLimitKey, SEND_MESSAGE_RATE_LIMIT);
+
+        if (!rateStatus.allowed) {
+            return Response.json(
+                {
+                    success: false,
+                    message: `Too many messages sent. Please wait ${rateStatus.resetAfterSecond} seconds before trying again.`,
+                    retryAfter: rateStatus.resetAfterSecond,
+                },
+                {
+                    status: 429,
+                    headers: {
+                        "Retry-After": String(rateStatus.resetAfterSecond),
+                        "X-RateLimit-Limit": String(rateStatus.limit),
+                        "X-RateLimit-Remaining": String(rateStatus.remaining),
+                    },
+                }
+            );
         }
 
-        const newMessage = {content, createdAt : new Date()}
+        const parsedContent = messageSchema.safeParse({ content });
+        if (!parsedContent.success) {
+            return Response.json(
+                {
+                    success: false,
+                    message:
+                        parsedContent.error.issues[0]?.message ?? "Invalid message content",
+                },
+                { status: 400 }
+            );
+        }
 
-        //push all the messages with data defined data type as Message
-        user.messages.push(newMessage as Message)
-        await user.save() // saving the user in database
+        await dbConnect();
 
-        return Response.json({
-            success : true,
-            message : "Message send SuccessFully"
-        }, {
-            status : 200
-        })
+        const user = await UserModel.findOne({ username: normalizedUsername });
+
+        if (!user) {
+            return Response.json(
+                {
+                    success: false,
+                    message: "User Not Found",
+                },
+                { status: 404 }
+            );
+        }
+
+        if (!user.isAcceptingMessages) {
+            return Response.json(
+                {
+                    success: false,
+                    message: "User is Not Accepting the Message",
+                },
+                { status: 400 }
+            );
+        }
+
+        const newMessage = {
+            content: parsedContent.data.content,
+            createdAt: new Date(),
+        };
+
+        user.messages.push(newMessage as Message);
+        await user.save();
+
+        return Response.json(
+            {
+                success: true,
+                message: "Message send SuccessFully",
+            },
+            {
+                status: 200,
+                headers: {
+                    "X-RateLimit-Limit": String(rateStatus.limit),
+                    "X-RateLimit-Remaining": String(rateStatus.remaining),
+                },
+            }
+        );
     } catch (error) {
-        console.log("Error Adding Messages", error);
-        return Response.json({
-            success : false,
-            message : "Internal server Error"
-        }, {
-            status : 500
-        })
+        console.error("Error Adding Messages:", error);
+        return Response.json(
+            {
+                success: false,
+                message: "Internal server Error",
+            },
+            { status: 500 }
+        );
     }
 }

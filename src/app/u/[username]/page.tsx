@@ -1,6 +1,6 @@
 "use client";
 
-import React, { Suspense, useState } from "react";
+import React, { Suspense, useEffect, useState } from "react";
 import axios, { AxiosError } from "axios";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Controller, useForm } from "react-hook-form";
@@ -39,6 +39,7 @@ function SendMessageContent() {
     const username = params.username;
 
     const [isLoading, setIsLoading] = useState(false);
+    const [rateLimitSeconds, setRateLimitSeconds] = useState<number | null>(null);
 
     const {
         complete,
@@ -59,6 +60,22 @@ function SendMessageContent() {
 
     const messageContent = form.watch("content");
 
+    useEffect(() => {
+        if (!rateLimitSeconds || rateLimitSeconds <= 0) return;
+
+        const timer = setInterval(() => {
+            setRateLimitSeconds((prev) => {
+                if (!prev || prev <= 1) {
+                    clearInterval(timer);
+                    return null;
+                }
+                return prev - 1;
+            });
+        }, 1000);
+
+        return () => clearInterval(timer);
+    }, [rateLimitSeconds]);
+
     const handleMessageClick = (message: string) => {
         form.setValue("content", message, { shouldValidate: true });
     };
@@ -74,10 +91,20 @@ function SendMessageContent() {
             toast.success(response.data.message);
             form.reset({ content: "" });
         } catch (error) {
-            const axiosError = error as AxiosError<ApiResponse>;
+            const axiosError = error as AxiosError<
+                ApiResponse & { retryAfter?: number }
+            >;
+            const status = axiosError.response?.status;
+            const message =
+                axiosError.response?.data.message ?? "Failed to send message";
+
+            if (status === 429) {
+                const waitSec = axiosError.response?.data.retryAfter ?? 60;
+                setRateLimitSeconds(waitSec);
+            }
+
             toast.error("Cannot Send Message", {
-                description:
-                    axiosError.response?.data.message ?? "Failed to send message",
+                description: message,
             });
         } finally {
             setIsLoading(false);
@@ -100,6 +127,21 @@ function SendMessageContent() {
             <h1 className="text-4xl font-bold mb-6 text-center">
                 Public Profile Link
             </h1>
+
+            {rateLimitSeconds !== null && rateLimitSeconds > 0 && (
+                <div
+                    role="alert"
+                    className="mb-6 flex items-center justify-between gap-3 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 shadow-xs"
+                >
+                    <p className="font-medium leading-relaxed">
+                        Rate limit reached. Please wait{" "}
+                        <span className="inline-flex items-center rounded-md bg-amber-200/80 px-2 py-0.5 font-mono text-xs font-semibold text-amber-950 tabular-nums">
+                            {rateLimitSeconds}s
+                        </span>{" "}
+                        before sending another message.
+                    </p>
+                </div>
+            )}
 
             <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
                 <Controller
