@@ -1,8 +1,39 @@
 import mongoose, { Schema, Document } from 'mongoose';
 
+export type AnswerVisibility = "public" | "private";
+
+export interface Answer {
+    text : string,
+    visibality : AnswerVisibility,
+    repliedAt : Date
+}
+
+const answerSchema : Schema<Answer> = new mongoose.Schema({
+    text : {
+        type: String,
+        required: true,
+        trim: true,
+    },
+    visibality : {
+        type : String,
+        enum : ["public", "private"],
+        required : true,
+        default : "private"
+    },
+    repliedAt : {
+        type : Date,
+        required : true,
+        default : Date.now()
+    }
+    }, {
+        _id : false
+    }
+)
+
 export interface Message extends Document {
     content: string;
     createdAt: Date;
+    answer?: Answer;
 }
 
 const MessageSchema: Schema<Message> = new mongoose.Schema({
@@ -15,6 +46,10 @@ const MessageSchema: Schema<Message> = new mongoose.Schema({
         required: true,
         default: Date.now,
     },
+    answer : {
+        type: answerSchema,
+        required: false
+    }
 });
 
 export interface User extends Document {
